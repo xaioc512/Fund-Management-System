@@ -5,6 +5,8 @@ from backend.database import init_db
 from backend.api.funds import router as funds_router
 from backend.api.holdings import router as holdings_router
 from backend.api.ocr import router as ocr_router
+from backend.api.news import router as news_router
+from backend.api.agent import router as agent_router
 
 app = FastAPI(title="Fund Management System", version="0.1.0")
 
@@ -19,6 +21,8 @@ app.add_middleware(
 app.include_router(funds_router)
 app.include_router(holdings_router)
 app.include_router(ocr_router)
+app.include_router(news_router)
+app.include_router(agent_router)
 
 @app.get("/api/health")
 async def health():
