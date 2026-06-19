@@ -2,6 +2,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from backend.config import settings
 from backend.database import init_db
+from backend.api.funds import router as funds_router
+from backend.api.holdings import router as holdings_router
 
 app = FastAPI(title="Fund Management System", version="0.1.0")
 
@@ -12,6 +14,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(funds_router)
+app.include_router(holdings_router)
 
 @app.get("/api/health")
 async def health():
