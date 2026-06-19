@@ -1,0 +1,22 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from backend.config import settings
+from backend.database import init_db
+
+app = FastAPI(title="Fund Management System", version="0.1.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+@app.get("/api/health")
+async def health():
+    return {"code": 0, "data": {"status": "ok"}, "message": "ok"}
+
+@app.on_event("startup")
+async def startup():
+    await init_db()
