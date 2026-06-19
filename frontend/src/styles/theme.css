@@ -1,0 +1,21 @@
+:root {
+  --color-primary: #0052ff;
+  --color-primary-active: #003ecc;
+  --color-primary-disabled: #a8b8cc;
+  --color-ink: #0a0b0d;
+  --color-body: #5b616e;
+  --color-canvas: #ffffff;
+  --color-surface-soft: #f7f7f7;
+  --color-surface-card: #ffffff;
+  --color-hairline: #dee1e6;
+  --color-up: #05b169;
+  --color-down: #cf202f;
+  --color-accent-yellow: #f4b000;
+}
+
+body {
+  font-family: 'Inter', -apple-system, system-ui, sans-serif;
+  margin: 0;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
