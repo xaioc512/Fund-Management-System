@@ -1,8 +1,5 @@
 import pytest
-import asyncio
 
-@pytest.fixture(scope="session")
-def event_loop():
-    loop = asyncio.new_event_loop()
-    yield loop
-    loop.close()
+# Remove the custom event_loop fixture — pytest-asyncio >= 0.23 manages
+# event loops natively. The old fixture triggered deprecation warnings
+# with asyncio_mode=strict.
