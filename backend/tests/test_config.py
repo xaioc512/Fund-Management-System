@@ -14,6 +14,10 @@ def test_settings_default_values():
 def test_settings_load_from_env():
     os.environ["DATABASE_URL"] = "postgresql+asyncpg://test:test@localhost:5432/testdb"
     os.environ["DEEPSEEK_API_KEY"] = "sk-test-key"
-    settings = Settings()
-    assert settings.database_url == "postgresql+asyncpg://test:test@localhost:5432/testdb"
-    assert settings.deepseek_api_key == "sk-test-key"
+    try:
+        settings = Settings()
+        assert settings.database_url == "postgresql+asyncpg://test:test@localhost:5432/testdb"
+        assert settings.deepseek_api_key == "sk-test-key"
+    finally:
+        del os.environ["DATABASE_URL"]
+        del os.environ["DEEPSEEK_API_KEY"]
