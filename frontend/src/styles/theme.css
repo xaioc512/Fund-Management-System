@@ -1,21 +1,272 @@
+/* ================================================================
+   Apple Design System — Token-for-token from DESIGN.md
+   ================================================================ */
+
 :root {
-  --color-primary: #0052ff;
-  --color-primary-active: #003ecc;
-  --color-primary-disabled: #a8b8cc;
-  --color-ink: #0a0b0d;
-  --color-body: #5b616e;
-  --color-canvas: #ffffff;
-  --color-surface-soft: #f7f7f7;
-  --color-surface-card: #ffffff;
-  --color-hairline: #dee1e6;
-  --color-up: #05b169;
-  --color-down: #cf202f;
-  --color-accent-yellow: #f4b000;
+  /* Brand — single accent, non-negotiable */
+  --blue: #0066cc;
+  --blue-focus: #0071e3;
+  --blue-on-dark: #2997ff;
+
+  /* Surface */
+  --white: #ffffff;
+  --parchment: #f5f5f7;
+  --pearl: #fafafc;
+  --black: #000000;
+  --tile-1: #272729;
+  --tile-2: #2a2a2c;
+  --tile-3: #252527;
+
+  /* Text */
+  --ink: #1d1d1f;
+  --ink-muted: #333333;
+  --ink-faint: #7a7a7a;
+
+  /* Hairlines */
+  --hairline: #e0e0e0;
+  --divider: #f0f0f0;
+
+  /* Semantic */
+  --up: #34c759;
+  --down: #ff3b30;
+
+  /* Radius — Apple scale */
+  --r-sm: 8px;
+  --r-md: 11px;
+  --r-lg: 18px;
+  --r-pill: 980px;
+
+  /* Spacing — 8px base */
+  --s-xs: 8px;
+  --s-sm: 12px;
+  --s-md: 16px;
+  --s-lg: 24px;
+  --s-xl: 32px;
+  --s-xxl: 48px;
+  --s-section: 80px;
 }
 
+/* === Reset === */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
 body {
-  font-family: 'Inter', -apple-system, system-ui, sans-serif;
-  margin: 0;
-  background: var(--color-canvas);
-  color: var(--color-ink);
+  font-family: 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 17px; font-weight: 400; line-height: 1.47; letter-spacing: -0.022em;
+  background: var(--white); color: var(--ink);
+  -webkit-font-smoothing: antialiased;
 }
+
+/* === Typography — token-for-token from spec === */
+.t-hero    { font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 56px; font-weight: 600; line-height: 1.07; letter-spacing: -0.005em; }
+.t-display { font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 40px; font-weight: 600; line-height: 1.10; }
+.t-heading { font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 28px; font-weight: 600; line-height: 1.14; letter-spacing: 0.007em; }
+.t-tagline { font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 21px; font-weight: 600; line-height: 1.19; letter-spacing: 0.011em; }
+.t-body    { font-size: 17px; font-weight: 400; line-height: 1.47; letter-spacing: -0.022em; }
+.t-caption { font-size: 14px; font-weight: 400; line-height: 1.43; letter-spacing: -0.016em; color: var(--ink-faint); }
+.t-fine    { font-size: 12px; font-weight: 400; line-height: 1.33; letter-spacing: -0.01em; }
+.t-number  { font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 34px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
+
+/* === Global Nav — 44px black, 12px links, from spec === */
+.global-nav {
+  position: sticky; top: 0; z-index: 100;
+  display: flex; align-items: center; gap: 28px;
+  height: 44px; padding: 0 22px;
+  background: var(--black); color: rgba(255,255,255,0.9);
+  font-size: 12px; font-weight: 400; letter-spacing: -0.01em;
+}
+.global-nav a { color: rgba(255,255,255,0.72); text-decoration: none; font-size: 12px; font-weight: 400; letter-spacing: -0.01em; transition: color 0.15s; }
+.global-nav a:hover, .global-nav a.active { color: #fff; }
+.nav-logo { font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 15px; font-weight: 600; color: #fff; letter-spacing: -0.01em; }
+
+/* === Sub Nav — frosted parchment, 52px, from spec === */
+.sub-nav {
+  position: sticky; top: 44px; z-index: 99;
+  display: flex; align-items: center;
+  height: 52px; padding: 0 32px;
+  background: rgba(245,245,247,0.8);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--hairline);
+}
+.sub-nav-title { font-size: 21px; font-weight: 600; letter-spacing: 0.011em; font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif; }
+
+/* === Product Tile — full-bleed, 80px padding, from spec === */
+.tile-light  { background: var(--white);     padding: var(--s-section) 32px; }
+.tile-parch  { background: var(--parchment);  padding: var(--s-section) 32px; }
+.tile-dark   { background: var(--tile-1);     padding: var(--s-section) 32px; color: #fff; }
+.tile-dark .t-display, .tile-dark .t-heading, .tile-dark .t-tagline { color: #fff; }
+.tile-dark .t-body, .tile-dark .t-caption { color: rgba(255,255,255,0.72); }
+
+/* === Store Utility Card — 18px radius, white, hairline, from spec === */
+.card {
+  background: var(--white);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-lg);
+  padding: var(--s-lg);
+}
+.card-parch { background: var(--parchment); }
+
+/* === Grid — 3-col utility grid === */
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+
+/* === Section === */
+.section { padding: var(--s-section) 0; }
+.section-h { margin-bottom: var(--s-xxl); }
+.container { max-width: 1200px; margin: 0 auto; padding: 0 32px; }
+
+/* === Buttons — pill CTA, from spec === */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  font-family: 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 17px; font-weight: 400;
+  border-radius: var(--r-pill); padding: 11px 22px;
+  text-decoration: none; cursor: pointer; transition: transform 0.1s;
+  border: none;
+}
+.btn:active { transform: scale(0.95); }
+.btn-primary { background: var(--blue); color: #fff; }
+.btn-primary:hover { background: #0077e0; }
+.btn-ghost   { background: transparent; color: var(--blue); border: 1px solid var(--blue); }
+
+/* === Table — clean, minimal, no zebra === */
+table.apple {
+  width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums;
+}
+table.apple th {
+  text-align: left; font-size: 12px; font-weight: 400; color: var(--ink-faint);
+  padding: 8px 16px; border-bottom: 1px solid var(--hairline);
+}
+table.apple td {
+  padding: 13px 16px; border-bottom: 1px solid var(--divider);
+  font-size: 15px; font-weight: 400;
+}
+table.apple tr:hover td { background: var(--parchment); }
+table.apple tr { cursor: pointer; }
+
+/* === Chip / Tag — pill configurator style === */
+.chip {
+  display: inline-flex; align-items: center;
+  font-size: 12px; font-weight: 400; color: var(--ink);
+  background: var(--white);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-pill); padding: 6px 14px;
+  cursor: pointer; transition: border-color 0.15s;
+}
+.chip:hover { border-color: var(--blue); }
+.chip.active { border-color: var(--blue); background: rgba(0,102,204,0.06); }
+
+/* === Input Pill === */
+.input-pill {
+  font-family: inherit; font-size: 17px;
+  border: 1px solid rgba(0,0,0,0.08);
+  border-radius: var(--r-pill); padding: 12px 20px; height: 44px;
+  background: var(--white); outline: none; width: 100%;
+}
+.input-pill:focus { border-color: var(--blue); }
+
+/* === Semantic colors === */
+.up   { color: var(--up); }
+.down { color: var(--down); }
+
+/* === Hide Element Plus gutters === */
+.el-card { border: none !important; box-shadow: none !important; border-radius: 0 !important; padding: 0 !important; }
+.el-card__header, .el-card__body { padding: 0 !important; border: none !important; }
+.el-button { border-radius: var(--r-pill) !important; }
+.el-button--primary { background: var(--blue) !important; border-color: var(--blue) !important; }
+.el-input__wrapper { border-radius: var(--r-pill) !important; }
+.el-table { border: none !important; }
+.el-table th.el-table__cell { border-bottom: 1px solid var(--hairline) !important; }
+.el-table td.el-table__cell { border-bottom: 1px solid var(--divider) !important; }
+.el-table--striped .el-table__row--striped td { background: transparent !important; }
+.el-table__inner-wrapper::before { display: none !important; }
+.el-pagination .el-pager li.is-active { background: var(--blue) !important; border-radius: var(--r-pill) !important; }
+
+/* === Animations === */
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to   { opacity: 1; transform: scale(1); }
+}
+.anim-fade-up  { animation: fade-up 0.5s ease-out both; }
+.anim-fade-in  { animation: fade-in 0.4s ease-out both; }
+.anim-scale-in { animation: scale-in 0.35s ease-out both; }
+
+/* Staggered children */
+.stagger > * { opacity: 0; animation: fade-up 0.5s ease-out forwards; }
+.stagger > *:nth-child(1) { animation-delay: 0s; }
+.stagger > *:nth-child(2) { animation-delay: 0.06s; }
+.stagger > *:nth-child(3) { animation-delay: 0.12s; }
+.stagger > *:nth-child(4) { animation-delay: 0.18s; }
+.stagger > *:nth-child(5) { animation-delay: 0.24s; }
+.stagger > *:nth-child(6) { animation-delay: 0.30s; }
+.stagger > *:nth-child(7) { animation-delay: 0.36s; }
+.stagger > *:nth-child(8) { animation-delay: 0.42s; }
+.stagger > *:nth-child(9) { animation-delay: 0.48s; }
+.stagger > *:nth-child(10) { animation-delay: 0.54s; }
+
+/* Card hover lift — subtle */
+.card { transition: transform 0.2s ease, box-shadow 0.2s ease; }
+.card:hover { transform: translateY(-2px); }
+
+/* Number shimmer */
+@keyframes count-in {
+  from { opacity: 0; filter: blur(4px); }
+  to   { opacity: 1; filter: blur(0); }
+}
+.t-number { animation: count-in 0.6s ease-out both; }
+
+/* ================================================================
+   Dark Mode
+   ================================================================ */
+[data-theme="dark"] {
+  --white: #1c1c1e;
+  --parchment: #2c2c2e;
+  --pearl: #242426;
+  --ink: #f5f5f7;
+  --ink-muted: #d2d2d7;
+  --ink-faint: #98989d;
+  --hairline: #3a3a3c;
+  --divider: #2c2c2e;
+  --black: #f5f5f7;
+}
+[data-theme="dark"] body {
+  background: var(--white);
+  color: var(--ink);
+}
+[data-theme="dark"] .global-nav {
+  background: #161618;
+}
+[data-theme="dark"] .card {
+  background: #2c2c2e;
+  border-color: #3a3a3c;
+}
+[data-theme="dark"] .card:hover {
+  box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+}
+[data-theme="dark"] .card-parch {
+  background: #242426;
+}
+[data-theme="dark"] .el-table {
+  --el-table-bg-color: #2c2c2e;
+  --el-table-tr-bg-color: #2c2c2e;
+  --el-table-header-bg-color: #242426;
+  --el-table-border-color: #3a3a3c;
+  --el-table-text-color: #f5f5f7;
+  --el-table-row-hover-bg-color: #3a3a3c;
+}
+[data-theme="dark"] .el-input__wrapper {
+  background: #3a3a3c;
+  box-shadow: 0 0 0 1px #48484a inset;
+}
+[data-theme="dark"] .el-input__inner { color: #f5f5f7; }
+[data-theme="dark"] .el-select .el-input .el-input__wrapper { background: #3a3a3c; }
+[data-theme="dark"] .btn-ghost { border-color: #48484a; color: #d2d2d7; }

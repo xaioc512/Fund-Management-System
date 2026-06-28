@@ -49,5 +49,34 @@ async def get_fund(code: str, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Fund).where(Fund.code == code))
     fund = result.scalar_one_or_none()
     if not fund:
-        raise HTTPException(status_code=404, detail=f"Fund {code} not found")
+        # On-demand fetch from eastmoney
+        from backend.services.fund_sync import fetch_fund_list, fetch_fund_detail
+        all_funds = await fetch_fund_list(page=1, page_size=30000)
+        found = next((f for f in all_funds if f["code"] == code), None)
+        if not found:
+            raise HTTPException(status_code=404, detail=f"Fund {code} not found in eastmoney")
+        # Insert into DB
+        fund = Fund(
+            code=found["code"],
+            name=found["name"],
+            fund_type=found.get("fund_type", "公募"),
+            company=found.get("company", ""),
+            nav_current=0.0,
+            nav_history=[],
+        )
+        db.add(fund)
+        await db.flush()
+        await db.commit()
+        # Try to fetch detail data (NAV + returns + holdings + ranking + manager)
+        detail = await fetch_fund_detail(code)
+        if detail:
+            fund.nav_current = detail.get("nav_current", 0.0)
+            fund.nav_history = detail.get("nav_history", [])
+            fund.period_returns = detail.get("period_returns")
+            fund.top_stocks = detail.get("top_stocks")
+            fund.stock_ratio_history = detail.get("stock_ratio_history")
+            fund.rank_info = detail.get("rank_info")
+            fund.fund_manager = detail.get("fund_manager")
+            fund.asset_allocation = detail.get("asset_allocation")
+            await db.commit()
     return APIResponse(data=FundDetail.model_validate(fund).model_dump())

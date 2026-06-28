@@ -11,6 +11,8 @@ from backend.schemas.holding import (
     HoldingOut,
     HoldingSummary,
 )
+from backend.services.holding_analysis import analyze_holdings
+from backend.services.health_score import compute_health_score
 from backend.schemas.common import APIResponse
 
 router = APIRouter(prefix="/api/holdings", tags=["holdings"])
@@ -130,3 +132,228 @@ async def delete_holding(holding_id: str, db: AsyncSession = Depends(get_db)):
     await db.delete(holding)
     await db.flush()
     return APIResponse(message="deleted")
+
+
+@router.post("/adjust")
+async def adjust_holdings(adjustments: list[dict], db: AsyncSession = Depends(get_db)):
+    """Batch adjust holdings: positive amount_change=加仓, negative=减仓."""
+    from datetime import date as dt
+    from decimal import Decimal as D
+    from backend.models.fund import Fund
+    from backend.api.ocr import find_nav_on_date
+
+    updated = 0
+    for adj in adjustments:
+        code = str(adj.get("fund_code", "")).zfill(6)
+        amount_change = D(str(adj.get("amount_change", 0)))
+        if not code or amount_change == 0:
+            continue
+
+        r = await db.execute(select(Holding).where(Holding.fund_code == code))
+        holding = r.scalar_one_or_none()
+        if not holding:
+            continue
+
+        buy_date_str = str(adj.get("date", "2026-06-19"))
+        try:
+            adj_date = dt.fromisoformat(buy_date_str)
+        except (ValueError, TypeError):
+            adj_date = dt.today()
+        before_3pm = adj.get("before_3pm", True)
+
+        if amount_change > 0:
+            r = await db.execute(select(Fund).where(Fund.code == code))
+            fund = r.scalar_one_or_none()
+            nav = await find_nav_on_date(fund, adj_date, before_3pm) if fund else D("1")
+            if nav <= 0:
+                nav = D(str(fund.nav_current or 1))
+            new_shares = amount_change / nav
+            total_amount = holding.buy_amount + amount_change
+            holding.buy_cost = (holding.buy_cost * holding.buy_amount + nav * amount_change) / total_amount
+            holding.buy_amount = total_amount
+            holding.current_shares += new_shares
+        else:
+            reduce_amt = -amount_change
+            if reduce_amt > holding.buy_amount:
+                reduce_amt = holding.buy_amount
+            ratio = reduce_amt / holding.buy_amount if holding.buy_amount > 0 else D("0")
+            holding.current_shares -= holding.current_shares * ratio
+            holding.buy_amount -= reduce_amt
+
+        if adj_date < holding.buy_date:
+            holding.buy_date = adj_date
+        updated += 1
+
+    await db.flush()
+    await db.commit()
+    return APIResponse(data={"updated": updated}, message=f"Adjusted {updated} holdings")
+
+
+@router.get("/calendar")
+async def get_calendar(db: AsyncSession = Depends(get_db)):
+    """Daily portfolio value calendar with per-fund breakdown."""
+    result = await db.execute(select(Holding))
+    holdings = result.scalars().all()
+    if not holdings:
+        raise HTTPException(status_code=400, detail="No holdings")
+
+    funds_data = []
+    daily_total: dict[str, float] = {}
+
+    for h in holdings:
+        fr = await db.execute(select(Fund).where(Fund.code == h.fund_code))
+        fund = fr.scalar_one_or_none()
+        if not fund or not fund.nav_history:
+            continue
+        shares = float(h.current_shares)
+        fund_daily: dict[str, float] = {}
+        for item in fund.nav_history:
+            date_val = item.get("date", "")
+            d_str = _parse_calendar_date(date_val)
+            nav = item.get("nav", 0)
+            if nav > 0 and d_str:
+                val = shares * nav
+                fund_daily[d_str] = round(val, 2)
+                daily_total[d_str] = daily_total.get(d_str, 0) + val
+
+        if fund_daily:
+            sorted_items = sorted(fund_daily.items(), key=lambda x: x[0])
+            funds_data.append({
+                "code": h.fund_code,
+                "name": fund.name if fund else h.fund_code,
+                "daily": [{"date": d, "value": v} for d, v in sorted_items[-90:]],
+            })
+
+    # Total series with daily change
+    total_sorted = sorted(daily_total.items(), key=lambda x: x[0])
+    total_data = []
+    for i, (d, v) in enumerate(total_sorted[-90:]):
+        prev = total_sorted[-90:][i - 1][1] if i > 0 else v
+        total_data.append({"date": d, "value": round(v, 2), "change": round(v - prev, 2)})
+
+    return APIResponse(data={"funds": funds_data, "total": total_data})
+
+
+def _parse_calendar_date(date_val) -> str:
+    """Parse nav_history date field to YYYY-MM-DD string."""
+    if isinstance(date_val, (int, float)):
+        from datetime import datetime as dtdt
+        return dtdt.fromtimestamp(date_val / 1000 if date_val > 1e12 else date_val).strftime("%Y-%m-%d")
+    s = str(date_val)
+    if s.isdigit():
+        from datetime import datetime as dtdt
+        ts = int(s)
+        return dtdt.fromtimestamp(ts / 1000 if ts > 1e12 else ts).strftime("%Y-%m-%d")
+    return s[:10]
+
+
+@router.get("/health")
+async def get_health():
+    result = await compute_health_score()
+    if "error" in result:
+        raise HTTPException(status_code=400, detail=result["error"])
+    return APIResponse(data=result)
+
+
+@router.get("/analysis")
+async def get_holding_analysis():
+    """Aggregate underlying stock exposure across all holdings."""
+    result = await analyze_holdings()
+    if "error" in result:
+        raise HTTPException(status_code=400, detail=result["error"])
+    return APIResponse(data=result)
+
+
+@router.post("/convert")
+async def convert_fund(conv: dict, db: AsyncSession = Depends(get_db)):
+    """Convert from source fund to target fund.
+    Body: {from_code, to_code, amount, date, before_3pm}
+    """
+    from datetime import date as dt
+    from decimal import Decimal as D
+    from backend.models.fund import Fund
+    from backend.api.ocr import find_nav_on_date
+    from backend.services.fund_sync import fetch_fund_list, fetch_fund_detail
+
+    from_code = str(conv.get("from_code", "")).zfill(6)
+    to_code = str(conv.get("to_code", "")).zfill(6)
+    amount = D(str(conv.get("amount", 0)))
+    if not from_code or not to_code or amount <= 0:
+        raise HTTPException(status_code=400, detail="Invalid parameters")
+
+    # Find source holding
+    r = await db.execute(select(Holding).where(Holding.fund_code == from_code))
+    src = r.scalar_one_or_none()
+    if not src:
+        raise HTTPException(status_code=400, detail="Source fund not in holdings")
+    if amount > src.buy_amount:
+        amount = src.buy_amount
+
+    # Parse date
+    buy_date_str = str(conv.get("date", "2026-06-19"))
+    try:
+        conv_date = dt.fromisoformat(buy_date_str)
+    except (ValueError, TypeError):
+        conv_date = dt.today()
+    before_3pm = conv.get("before_3pm", True)
+
+    # Ensure target fund exists in DB
+    r = await db.execute(select(Fund).where(Fund.code == to_code))
+    to_fund = r.scalar_one_or_none()
+    if not to_fund:
+        # On-demand fetch
+        all_funds = await fetch_fund_list(page=1, page_size=30000)
+        found = next((f for f in all_funds if f["code"] == to_code), None)
+        if not found:
+            raise HTTPException(status_code=400, detail="Target fund not found")
+        to_fund = Fund(
+            code=found["code"], name=found["name"],
+            fund_type=found.get("fund_type", "公募"),
+            company=found.get("company", ""), nav_current=0, nav_history=[]
+        )
+        db.add(to_fund)
+        await db.flush()
+        detail = await fetch_fund_detail(to_code)
+        if detail:
+            to_fund.nav_current = detail.get("nav_current", 0)
+            to_fund.nav_history = detail.get("nav_history", [])
+
+    # Get target NAV
+    to_nav = D(str(await find_nav_on_date(to_fund, conv_date, before_3pm)))
+    if to_nav <= 0:
+        to_nav = D(str(to_fund.nav_current or 1))
+
+    # Reduce source holding proportionally
+    ratio = amount / src.buy_amount
+    src_shares_sold = src.current_shares * ratio
+    src.current_shares -= src_shares_sold
+    src.buy_amount -= amount
+    if src.current_shares <= 0:
+        await db.delete(src)
+    else:
+        src.current_shares = max(src.current_shares, D("0"))
+
+    # Buy target: shares = amount / to_nav
+    to_shares = amount / to_nav
+
+    # Check if target already held — merge
+    r = await db.execute(select(Holding).where(Holding.fund_code == to_code))
+    existing = r.scalar_one_or_none()
+    if existing:
+        total_amt = existing.buy_amount + amount
+        existing.buy_cost = (existing.buy_cost * existing.buy_amount + to_nav * amount) / total_amt
+        existing.buy_amount = total_amt
+        existing.current_shares += to_shares
+        if conv_date < existing.buy_date:
+            existing.buy_date = conv_date
+    else:
+        h = Holding(
+            fund_code=to_code, buy_amount=amount, buy_cost=to_nav,
+            buy_date=conv_date, current_shares=to_shares,
+        )
+        db.add(h)
+
+    await db.flush()
+    await db.commit()
+    return APIResponse(data={"from": from_code, "to": to_code, "amount": float(amount)},
+                       message=f"Converted ¥{float(amount):,.0f} from {from_code} to {to_code}")

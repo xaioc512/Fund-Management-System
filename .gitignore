@@ -3,3 +3,21 @@ __pycache__/
 *.pyo
 .pytest_cache/
 .env
+
+# Runtime uploads
+uploads/
+
+# Test data images
+dataImage/
+
+# Dev tool configs
+.superpowers/
+docs/superpowers/
+
+# External reference repos
+github开源相关内容/
+skills/
+
+# OS
+.DS_Store
+Thumbs.db

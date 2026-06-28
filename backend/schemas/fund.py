@@ -1,6 +1,6 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 from datetime import datetime
-from typing import Optional, List
+from typing import Optional, List, Any
 
 
 class NavHistory(BaseModel):
@@ -20,11 +20,20 @@ class FundOut(BaseModel):
     nav_current: float
     nav_estimate: Optional[float] = None
 
+    @field_validator('id', mode='before')
+    @classmethod
+    def coerce_id(cls, v: Any) -> str:
+        return str(v)
+
 
 class FundDetail(FundOut):
     nav_history: List[NavHistory] = []
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
+    period_returns: Optional[dict] = None
+    top_stocks: Optional[list] = None
+    stock_ratio_history: Optional[list] = None
+    rank_info: Optional[dict] = None
+    fund_manager: Optional[dict] = None
+    asset_allocation: Optional[dict] = None
 
 
 class FundListOut(BaseModel):

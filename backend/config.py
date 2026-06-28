@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     deepseek_model: str = "deepseek-chat"
     cors_origins: list[str] = ["http://localhost:5173"]
     fund_sync_interval_minutes: int = 30
-    news_sync_interval_minutes: int = 30
+    news_sync_interval_minutes: int = 60
     ocr_use_gpu: bool = False
 
 settings = Settings()

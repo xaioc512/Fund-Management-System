@@ -1,6 +1,6 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 from datetime import datetime
-from typing import Optional, List
+from typing import Optional, List, Any
 
 
 class NewsOut(BaseModel):
@@ -15,6 +15,11 @@ class NewsOut(BaseModel):
     sectors: List[str] = []
     matched_funds: List[str] = []
 
+    @field_validator('id', mode='before')
+    @classmethod
+    def coerce_id(cls, v: Any) -> str:
+        return str(v)
+
 
 class NewsListOut(BaseModel):
     items: List[NewsOut]
@@ -24,6 +29,13 @@ class NewsListOut(BaseModel):
 
 
 class SectorOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: str
     name: str
     keywords: List[str] = []
+
+    @field_validator('id', mode='before')
+    @classmethod
+    def coerce_id(cls, v: Any) -> str:
+        return str(v)

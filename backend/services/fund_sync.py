@@ -17,22 +17,16 @@ EASTMONEY_ESTIMATE_URL = "http://fundgz.1234567.com.cn/js/{code}.js"
 def parse_fund_list_response(text: str) -> list[dict]:
     """Parse eastmoney fund list response into structured data."""
     funds = []
-    # Pattern: var r = [[...], [...], ...]
-    # Each fund entry: [code, pinyin, name, company, type]
-    match = re.search(r"var\s+r\s*=\s*(\[\[.*?\]\])", text, re.DOTALL)
-    if not match:
-        if text.startswith("var r = [[") or "[[" in text:
-            # Try to extract array directly
-            array_text = text.split("var r = ")[-1].strip().rstrip(";")
-        else:
-            return funds
-    else:
-        array_text = match.group(1)
+    # Extract: var r = [[...], [...], ...]
+    array_text = text.split("var r = ")[-1].strip().rstrip(";")
+    if not array_text.startswith("[["):
+        logger.warning("Could not find fund list array in response")
+        return []
 
     try:
         raw_list = json.loads(array_text)
-    except json.JSONDecodeError:
-        logger.warning("Could not parse fund list JSON")
+    except json.JSONDecodeError as e:
+        logger.warning(f"Could not parse fund list JSON: {e}")
         return []
 
     for entry in raw_list:
@@ -41,10 +35,12 @@ def parse_fund_list_response(text: str) -> list[dict]:
         fund_type = "公募"
         if len(entry) > 3 and "ETF" in str(entry[3]):
             fund_type = "ETF"
+        # Eastmoney format: [code, pinyin, name, fund_type_desc, pinyin_full]
+        # index 0=code, 1=pinyin, 2=name(CN), 3=type, 4=pinyin_full
         funds.append({
             "code": str(entry[0]).zfill(6),
-            "name": str(entry[1]) if len(entry) > 1 else "",
-            "company": str(entry[2]) if len(entry) > 2 else "",
+            "name": str(entry[2]) if len(entry) > 2 else str(entry[1]),
+            "company": str(entry[3]) if len(entry) > 3 else "",
             "fund_type": fund_type,
             "nav": 0.0,
         })
@@ -76,26 +72,168 @@ async def fetch_fund_detail(code: str) -> Optional[dict]:
             resp.raise_for_status()
             text = resp.text
 
-        # Extract NAV data
-        nav_match = re.search(
-            r"var\s+Data_netWorthTrend\s*=\s*(\[.*?\]);", text, re.DOTALL
-        )
+        # --- Parse ALL available data from the JS response ---
+
+        def extract_json_array(name: str) -> list:
+            """Extract a JS variable array like var X = [{...}];"""
+            idx = text.find(f"var {name}")
+            if idx == -1:
+                return []
+            idx = text.index("=", idx) + 1
+            idx = text.index("[", idx)
+            depth, end = 0, idx
+            for i in range(idx, min(idx + 500000, len(text))):
+                if text[i] == '[':
+                    depth += 1
+                elif text[i] == ']':
+                    depth -= 1
+                    if depth == 0:
+                        end = i + 1
+                        break
+            try:
+                return json.loads(text[idx:end])
+            except json.JSONDecodeError:
+                return []
+
+        def extract_number(name: str) -> float:
+            """Extract a numeric JS var like var syl_1n="469.92";"""
+            m = re.search(rf'var\s+{name}\s*=\s*"([^"]*)"', text)
+            if m:
+                try: return float(m.group(1))
+                except ValueError: pass
+            return 0.0
+
+        def extract_json_object(name: str) -> dict:
+            """Extract a JS object variable like var X = {...};"""
+            idx = text.find(f"var {name}")
+            if idx == -1:
+                return {}
+            idx = text.index("=", idx) + 1
+            idx = text.index("{", idx)
+            depth, end = 0, idx
+            for i in range(idx, min(idx + 100000, len(text))):
+                if text[i] == '{':
+                    depth += 1
+                elif text[i] == '}':
+                    depth -= 1
+                    if depth == 0:
+                        end = i + 1
+                        break
+            try:
+                return json.loads(text[idx:end])
+            except json.JSONDecodeError:
+                return {}
+
+        # NAV history — all data points, use API-provided equityReturn
         nav_history = []
         current_nav = 0.0
-        if nav_match:
-            nav_data = json.loads(nav_match.group(1))
-            for point in nav_data[-30:]:  # Last 30 days
-                nav_history.append({
-                    "date": str(point.get("x", "")),
-                    "nav": float(point.get("y", 0)),
-                    "growth_rate": 0.0,
-                })
-            if nav_data:
-                current_nav = float(nav_data[-1].get("y", 0))
+        nav_data = extract_json_array("Data_netWorthTrend")
+        for point in nav_data:
+            nav_history.append({
+                "date": str(point.get("x", "")),
+                "nav": float(point.get("y", 0)),
+                "growth_rate": float(point.get("equityReturn", 0)),
+            })
+        if nav_data:
+            current_nav = float(nav_data[-1].get("y", 0))
 
-        return {"nav_current": current_nav, "nav_history": nav_history}
+        # Period returns — API stores them under slightly confusing names
+        # syl_1y = 近1月, syl_3y = 近3月, syl_6y = 近6月, syl_1n = 近1年
+        period_returns = {
+            "1M": extract_number("syl_1y"),
+            "3M": extract_number("syl_3y"),
+            "6M": extract_number("syl_6y"),
+            "1Y": extract_number("syl_1n"),
+        }
+
+        # Top 10 holdings — fetch from fund holdings API (has names + ratios)
+        top_stocks = []
+        try:
+            holdings_url = "https://fundf10.eastmoney.com/FundArchivesDatas.aspx"
+            async with httpx.AsyncClient(timeout=10) as hc:
+                hr = await hc.get(holdings_url, params={"type": "jjcc", "code": code, "topline": 10},
+                    headers={"Referer": f"http://fund.eastmoney.com/f10/ccmx_{code}.html"})
+                if hr.status_code == 200:
+                    # Parse HTML table — columns: 序号, 股票代码, 股票名称, 持仓市值, 涨跌幅, 占净值比例, ...
+                    from bs4 import BeautifulSoup
+                    soup = BeautifulSoup(hr.text, "html.parser")
+                    table = soup.select_one("table.w782.comm.tzxq")
+                    if table:
+                        for row in table.select("tr")[1:11]:  # skip header, max 10
+                            cells = row.select("td")
+                            if len(cells) >= 7:
+                                stock_code = cells[1].get_text(strip=True)
+                                stock_name = cells[2].get_text(strip=True)
+                                # Column 6 = 占净值比例
+                                ratio_text = cells[6].get_text(strip=True).replace("%", "")
+                                try:
+                                    ratio = float(ratio_text)
+                                except ValueError:
+                                    ratio = 0.0
+                                if stock_code and len(stock_code) == 6:
+                                    top_stocks.append({"code": stock_code, "name": stock_name, "ratio_pct": ratio})
+        except Exception as e:
+            logger.warning(f"Failed to fetch holdings for {code}: {e}")
+
+        # Stock ratio history — daily position %
+        stock_ratio_history = []
+        ratio_data = extract_json_array("Data_fundSharesPositions")
+        for p in ratio_data:
+            stock_ratio_history.append({
+                "date": str(p[0]) if p else "",
+                "ratio": float(p[1]) if len(p) > 1 else 0,
+            })
+
+        # Ranking — within same fund type (format: [{x:ts, y:rank, sc:total}])
+        rank_info = {}
+        rank_data = extract_json_array("Data_rateInSimilarType")
+        if rank_data and len(rank_data) > 0:
+            latest = rank_data[-1]
+            rank = int(latest.get("y", 0))
+            total = int(latest.get("sc", 1))
+            rank_info = {
+                "rank": rank,
+                "total": total,
+                "percentile": round(rank / max(total, 1) * 100, 1),
+            }
+
+        # Fund manager — array of {id, name, star, workTime, fundSize, power}
+        fund_manager = {}
+        mgr_data = extract_json_array("Data_currentFundManager")
+        if mgr_data and len(mgr_data) > 0:
+            m = mgr_data[0]
+            fund_manager = {
+                "name": str(m.get("name", "")),
+                "star": int(m.get("star", 0)),
+                "work_time": str(m.get("workTime", "")),
+                "fund_size": str(m.get("fundSize", "")),
+            }
+
+        # Asset allocation — {series: [{name, data:[]}], categories: [dates]}
+        # Take latest data point from each series
+        asset_allocation = {}
+        asset_obj = extract_json_object("Data_assetAllocation")
+        if asset_obj:
+            for s in asset_obj.get("series", []):
+                name = s.get("name", "")
+                values = s.get("data", [])
+                if values:
+                    asset_allocation[name] = float(values[-1])
+
+        result = {
+            "nav_current": current_nav,
+            "nav_history": nav_history,
+            "period_returns": period_returns,
+            "top_stocks": top_stocks,
+            "stock_ratio_history": stock_ratio_history,
+            "rank_info": rank_info,
+            "fund_manager": fund_manager,
+            "asset_allocation": asset_allocation,
+        }
+        return result
     except Exception as e:
-        logger.warning(f"Failed to fetch detail for {code}: {e}")
+        import traceback
+        logger.warning(f"Failed to fetch detail for {code}: {e}\n{traceback.format_exc()}")
         return None
 
 
@@ -126,8 +264,8 @@ async def sync_all_funds() -> dict:
     """Sync all funds from eastmoney. Handles insert and update."""
     inserted, updated = 0, 0
     async with async_session() as session:
-        # Fetch first 500 funds (enough for MVP)
-        for page in range(1, 6):
+        # Fetch first 5000 funds (covers most active funds)
+        for page in range(1, 21):
             funds = await fetch_fund_list(page=page, page_size=100)
             if not funds:
                 break
@@ -153,5 +291,6 @@ async def sync_all_funds() -> dict:
                     session.add(fund)
                     inserted += 1
             await session.flush()
+        await session.commit()
     logger.info(f"Fund sync: {inserted} inserted, {updated} updated")
     return {"inserted": inserted, "updated": updated}

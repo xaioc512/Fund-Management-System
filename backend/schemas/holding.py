@@ -1,7 +1,7 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 from decimal import Decimal
 from datetime import date, datetime
-from typing import Optional
+from typing import Optional, Any
 
 
 class HoldingCreate(BaseModel):
@@ -33,6 +33,11 @@ class HoldingOut(BaseModel):
     profit_loss: Optional[float] = None
     profit_loss_pct: Optional[float] = None
     today_change_pct: Optional[float] = None
+
+    @field_validator('id', mode='before')
+    @classmethod
+    def coerce_id(cls, v: Any) -> str:
+        return str(v)
 
 
 class HoldingSummary(BaseModel):

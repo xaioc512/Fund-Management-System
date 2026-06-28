@@ -23,6 +23,12 @@ class Fund(Base):
     )
     nav_estimate: Mapped[float] = mapped_column(Numeric(10, 4), nullable=True)
     nav_history: Mapped[dict] = mapped_column(JSONB, default=list)
+    period_returns: Mapped[dict] = mapped_column(JSONB, nullable=True)
+    top_stocks: Mapped[dict] = mapped_column(JSONB, nullable=True)
+    stock_ratio_history: Mapped[dict] = mapped_column(JSONB, nullable=True)
+    rank_info: Mapped[dict] = mapped_column(JSONB, nullable=True)
+    fund_manager: Mapped[dict] = mapped_column(JSONB, nullable=True)
+    asset_allocation: Mapped[dict] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

@@ -14,7 +14,7 @@ class AgentAnalysis(Base):
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     article_ids: Mapped[list] = mapped_column(
-        ARRAY(UUID(as_uuid=True)), nullable=False
+        ARRAY(String(36)), nullable=False
     )
     fund_code: Mapped[str] = mapped_column(
         String(6), nullable=False, index=True
