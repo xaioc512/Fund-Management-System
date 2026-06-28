@@ -11,11 +11,11 @@
 ```mermaid
 graph TB
     subgraph Frontend["前端 (Vue 3)"]
-        Dashboard["📊 持仓仪表盘"]
-        AgentChat["🧠 AI 助手"]
-        Compare["📊 基金对比"]
-        Backtest["📈 定投回测"]
-        NewsFeed["📰 资讯流"]
+        Dashboard[" 持仓仪表盘"]
+        AgentChat[" AI 助手"]
+        Compare[" 基金对比"]
+        Backtest[" 定投回测"]
+        NewsFeed[" 资讯流"]
     end
 
     subgraph Backend["后端 (FastAPI)"]
